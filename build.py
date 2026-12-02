@@ -22,12 +22,16 @@ OUT = ROOT / "public"
 CFG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 SITE = CFG.get("site_url", "").rstrip("/")
 API = "https://www.olx.pl/api/v1/offers/?offset={off}&limit=50&user_id={uid}"
-UA = "Mozilla/5.0 (compatible; JednobutBot/1.0; +" + (SITE or "https://jednobut.pl") + ")"
+UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+      "Chrome/131.0.0.0 Safari/537.36")
+CACHE = ROOT / "offers.json"  # ostatnio pobrana lista ofert (zapas, gdy OLX nie odpowie)
 
 
 # ---------------------------------------------------------------- dane z OLX
 def _get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    req = urllib.request.Request(url, headers={
+        "User-Agent": UA, "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "pl-PL,pl;q=0.9,en;q=0.8", "Referer": "https://www.olx.pl/"})
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read().decode("utf-8"))
 
@@ -208,17 +212,25 @@ def main():
             print("Brak olx_user_id w config.json – używam danych przykładowych.")
         offers = json.loads((ROOT / "offers.sample.json").read_text(encoding="utf-8"))
     else:
-        offers = fetch_offers(CFG["olx_user_id"])
-        if not offers and CFG.get("olx_offer_id"):
-            # zapasowo: odczytaj ID konta z jednego z własnych ogłoszeń
-            try:
+        offers = None
+        try:
+            offers = fetch_offers(CFG["olx_user_id"])
+            if not offers and CFG.get("olx_offer_id"):
+                # zapasowo: odczytaj ID konta z jednego z własnych ogłoszeń
                 uid = _get(f"https://www.olx.pl/api/v1/offers/{CFG['olx_offer_id']}/")["data"]["user"]["id"]
                 print(f"ID konta odczytane z ogłoszenia: {uid} (wpisz je do config.json jako olx_user_id)")
                 offers = fetch_offers(uid)
-            except Exception as ex:
-                print("Nie udało się odczytać ID konta z ogłoszenia:", ex)
-        if not offers and (OUT / "index.html").exists():
-            sys.exit("OLX zwrócił 0 ofert – zostawiam poprzednią wersję strony.")
+        except Exception as ex:
+            print("Nie udało się pobrać ofert z OLX:", ex)
+        if offers:
+            CACHE.write_text(json.dumps(offers, ensure_ascii=False, indent=1), encoding="utf-8")
+            print(f"Zapisano {len(offers)} ofert do offers.json")
+        elif CACHE.exists():
+            print("Używam ostatnio zapisanej listy z offers.json")
+            offers = json.loads(CACHE.read_text(encoding="utf-8"))
+        else:
+            sys.exit("Brak ofert: OLX nie odpowiedział i nie ma pliku offers.json. "
+                     "Uruchom build.py na swoim komputerze i wgraj offers.json do repozytorium.")
     offers.sort(key=lambda o: o.get("created", ""), reverse=True)
     updated = dt.datetime.now(dt.timezone(dt.timedelta(hours=1))).strftime("%d.%m.%Y, %H:%M")
     OUT.mkdir(exist_ok=True)
