@@ -43,32 +43,45 @@ def _guess(title):
     return side, (m.group(1).replace(",", ".") if m else "")
 
 
+def _convert(o):
+    price, pval = "", None
+    for p in o.get("params", []):
+        if p.get("key") == "price":
+            v = p.get("value") or {}
+            price, pval = v.get("label", ""), v.get("value")
+    img = ""
+    if o.get("photos"):
+        img = o["photos"][0]["link"].replace("{width}", "400").replace("{height}", "400")
+    side, size = _guess(o.get("title", ""))
+    return {
+        "title": o.get("title", "").strip(),
+        "price": price, "price_value": pval,
+        "url": o.get("url"), "image": img,
+        "city": ((o.get("location") or {}).get("city") or {}).get("name", ""),
+        "side": side, "size": size,
+        "created": o.get("created_time", ""),
+    }
+
+
 def fetch_offers(uid):
     offers, off = [], 0
     while True:
         data = _get(API.format(off=off, uid=uid)).get("data", [])
-        for o in data:
-            price, pval = "", None
-            for p in o.get("params", []):
-                if p.get("key") == "price":
-                    v = p.get("value") or {}
-                    price, pval = v.get("label", ""), v.get("value")
-            img = ""
-            if o.get("photos"):
-                img = o["photos"][0]["link"].replace("{width}", "400").replace("{height}", "400")
-            side, size = _guess(o.get("title", ""))
-            offers.append({
-                "title": o.get("title", "").strip(),
-                "price": price, "price_value": pval,
-                "url": o.get("url"), "image": img,
-                "city": ((o.get("location") or {}).get("city") or {}).get("name", ""),
-                "side": side, "size": size,
-                "created": o.get("created_time", ""),
-            })
+        offers += [_convert(o) for o in data]
         if len(data) < 50:
             break
         off += 50
     return offers
+
+
+RAW = ROOT / "olx.json"  # odpowiedź API OLX zapisana ręcznie z przeglądarki (Ctrl+S)
+
+
+def load_raw():
+    """Czyta olx.json zapisany z przeglądarki – toleruje dopiski HTML wokół JSON-a."""
+    txt = html.unescape(RAW.read_text(encoding="utf-8-sig", errors="replace"))
+    txt = txt[txt.index("{"):txt.rindex("}") + 1]
+    return [_convert(o) for o in json.loads(txt).get("data", [])]
 
 
 # ---------------------------------------------------------------- HTML
@@ -222,6 +235,12 @@ def main():
                 offers = fetch_offers(uid)
         except Exception as ex:
             print("Nie udało się pobrać ofert z OLX:", ex)
+            if RAW.exists():
+                try:
+                    offers = load_raw()
+                    print(f"Wczytano {len(offers)} ofert z pliku olx.json (zapisanego z przeglądarki)")
+                except Exception as ex2:
+                    print("Nie udało się odczytać olx.json:", ex2)
         if offers:
             CACHE.write_text(json.dumps(offers, ensure_ascii=False, indent=1), encoding="utf-8")
             print(f"Zapisano {len(offers)} ofert do offers.json")
