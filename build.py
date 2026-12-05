@@ -78,10 +78,16 @@ RAW = ROOT / "olx.json"  # odpowiedź API OLX zapisana ręcznie z przeglądarki 
 
 
 def load_raw():
-    """Czyta olx.json zapisany z przeglądarki – toleruje dopiski HTML wokół JSON-a."""
-    txt = html.unescape(RAW.read_text(encoding="utf-8-sig", errors="replace"))
-    txt = txt[txt.index("{"):txt.rindex("}") + 1]
-    return [_convert(o) for o in json.loads(txt).get("data", [])]
+    """Czyta olx.json, olx2.json, ... zapisane z przeglądarki (po 50 ofert na plik)."""
+    offers, seen = [], set()
+    for f in sorted(ROOT.glob("olx*.json")):
+        txt = html.unescape(f.read_text(encoding="utf-8-sig", errors="replace"))
+        txt = txt[txt.index("{"):txt.rindex("}") + 1]
+        for o in json.loads(txt).get("data", []):
+            if o.get("url") not in seen:
+                seen.add(o.get("url"))
+                offers.append(_convert(o))
+    return offers
 
 
 # ---------------------------------------------------------------- HTML
@@ -235,7 +241,7 @@ def main():
                 offers = fetch_offers(uid)
         except Exception as ex:
             print("Nie udało się pobrać ofert z OLX:", ex)
-            if RAW.exists():
+            if any(ROOT.glob("olx*.json")):
                 try:
                     offers = load_raw()
                     print(f"Wczytano {len(offers)} ofert z pliku olx.json (zapisanego z przeglądarki)")
