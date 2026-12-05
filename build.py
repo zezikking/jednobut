@@ -53,7 +53,7 @@ def _convert(o):
             price, pval = v.get("label", ""), v.get("value")
     img = ""
     if o.get("photos"):
-        img = o["photos"][0]["link"].replace("{width}", "400").replace("{height}", "400")
+        img = o["photos"][0]["link"].replace("{width}", "600").replace("{height}", "600")
     side, size = _guess(o.get("title", ""))
     if not side or not size:
         d_side, d_size = _guess(re.sub(r"<[^>]+>", " ", o.get("description", "")))
@@ -209,7 +209,7 @@ h2{{margin:30px 0 12px;font-size:1.1rem;text-align:center}}
 .grid{{list-style:none;padding:0;margin:0;display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}}
 .card a{{display:flex;flex-direction:column;height:100%;background:var(--card);border-radius:14px;overflow:hidden;text-decoration:none;color:inherit;box-shadow:0 1px 3px rgba(0,0,0,.08);transition:transform .15s,box-shadow .15s}}
 .card a:hover,.card a:focus-visible{{transform:translateY(-3px);box-shadow:0 8px 22px rgba(0,0,0,.12)}}
-.card img,.noimg{{width:100%;aspect-ratio:1;object-fit:cover;background:#f0ebe3;display:block}}
+.card img,.noimg{{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;display:block;padding:6px}}
 .noimg{{display:grid;place-items:center}}.noimg svg{{width:45%;opacity:.5}}
 .body{{padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px;flex:1}}
 .card h3{{font-size:.9rem;margin:0;font-weight:600}}
