@@ -316,6 +316,8 @@ def main():
     OUT.mkdir(exist_ok=True)
     (OUT / "index.html").write_text(render(offers, updated), encoding="utf-8")
     shutil.copy(ROOT / "static" / "favicon.svg", OUT / "favicon.svg")
+    for f in list(ROOT.glob("google*.html")) + list(ROOT.glob("BingSiteAuth.xml")):
+        shutil.copy(f, OUT / f.name)  # pliki weryfikacyjne Google Search Console / Bing
     (OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n", encoding="utf-8")
     (OUT / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
