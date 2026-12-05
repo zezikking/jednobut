@@ -38,8 +38,10 @@ def _get(url):
 
 def _guess(title):
     t = title.lower()
-    side = "lewy" if re.search(r"\blew[ya]", t) else "prawy" if re.search(r"\bpraw[ya]", t) else ""
-    m = re.search(r"(?:rozm(?:iar)?\.?|r\.|nr\.?|eu)\s*(\d{2}(?:[.,]5)?)", t) or re.search(r"\b(3\d|4\d)(?:[.,]5)?\b", t)
+    l, r = re.search(r"\blew[ya]\b", t), re.search(r"\bpraw[ya]\b", t)
+    side = "lewy" if l and not r else "prawy" if r and not l else ""
+    m = (re.search(r"(?:rozm\w*\.?|r\.|nr\.?|eu)\s*(\d{2}(?:[.,]5)?)", t)
+         or re.search(r"\b((?:3\d|4\d)(?:[.,]5)?)\b", t))
     return side, (m.group(1).replace(",", ".") if m else "")
 
 
@@ -53,6 +55,14 @@ def _convert(o):
     if o.get("photos"):
         img = o["photos"][0]["link"].replace("{width}", "400").replace("{height}", "400")
     side, size = _guess(o.get("title", ""))
+    if not side or not size:
+        d_side, d_size = _guess(re.sub(r"<[^>]+>", " ", o.get("description", "")))
+        side, size = side or d_side, size or d_size
+    if not size:
+        for p in o.get("params", []):
+            if p.get("key") == "size":
+                m = re.search(r"\d{2}(?:[.,]5)?", (p.get("value") or {}).get("label", ""))
+                size = m.group(0).replace(",", ".") if m else ""
     return {
         "title": o.get("title", "").strip(),
         "price": price, "price_value": pval,
@@ -100,7 +110,8 @@ def card(o):
            if o.get("image") else f'<div class="noimg" aria-hidden="true">{SHOE_SVG}</div>')
     tags = "".join(f'<span class="tag">{e(t)}</span>' for t in [
         o.get("side") and f'{o["side"]} but', o.get("size") and f'rozm. {o["size"]}', o.get("city")] if t)
-    return f'''<li class="card">
+    sz = o.get("size") or ""
+    return f'''<li class="card" data-side="{e(o.get("side") or "")}" data-size="{e(sz.split(".")[0])}">
   <a href="{e(o["url"])}" target="_blank" rel="noopener" title="Zobacz ogłoszenie na OLX: {e(o["title"])}">
     {img}
     <div class="body">
@@ -157,6 +168,8 @@ def render(offers, updated):
     cards = "\n".join(card(o) for o in offers) or '<li class="empty">Chwilowo brak ofert – zajrzyj wkrótce!</li>'
     profile = CFG.get("olx_profile_url")
     profile_link = f'<a class="btn" href="{e(profile)}" target="_blank" rel="noopener">Wszystkie moje ogłoszenia na OLX</a>' if profile else ""
+    sizes = sorted({(o.get("size") or "").split(".")[0] for o in offers} - {""}, key=int)
+    size_opts = "".join(f'<option value="{s}">{s}</option>' for s in sizes)
     faq = "".join(f"<details><summary>{e(q)}</summary><p>{e(a)}</p></details>" for q, a in FAQ)
     og_img = next((o["image"] for o in offers if o.get("image")), SITE + "/favicon.svg")
     return f'''<!doctype html>
@@ -192,7 +205,7 @@ header{{padding:30px 0 6px;text-align:center}}
 .brand svg{{width:44px;height:44px}}
 h1{{font-family:"Lobster",cursive;font-weight:400;font-size:2.8rem;margin:0;color:var(--ink)}}
 .lead{{font-family:"Caveat",cursive;font-weight:600;font-size:1.9rem;color:var(--acc);margin:2px 0 0;line-height:1.2}}
-h2{{margin:30px 0 12px;font-size:1.1rem}}
+h2{{margin:30px 0 12px;font-size:1.1rem;text-align:center}}
 .grid{{list-style:none;padding:0;margin:0;display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}}
 .card a{{display:flex;flex-direction:column;height:100%;background:var(--card);border-radius:14px;overflow:hidden;text-decoration:none;color:inherit;box-shadow:0 1px 3px rgba(0,0,0,.08);transition:transform .15s,box-shadow .15s}}
 .card a:hover,.card a:focus-visible{{transform:translateY(-3px);box-shadow:0 8px 22px rgba(0,0,0,.12)}}
@@ -209,7 +222,13 @@ details{{background:var(--card);border-radius:10px;padding:12px 16px;margin-bott
 summary{{cursor:pointer;font-weight:600;font-size:.9rem}}
 details p{{font-size:.9rem;margin:8px 0 0}}
 footer{{margin:40px 0 24px;color:var(--mut);font-size:.8rem;text-align:center}}
-.empty{{color:var(--mut)}}
+.empty{{color:var(--mut);text-align:center}}
+.filters{{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center;margin:0 0 18px}}
+.seg{{display:inline-flex;background:#fff;border-radius:99px;padding:3px;box-shadow:0 1px 3px rgba(0,0,0,.08)}}
+.seg button{{font:inherit;font-size:.85rem;border:0;background:none;padding:6px 14px;border-radius:99px;cursor:pointer;color:var(--ink)}}
+.seg button.on{{background:var(--acc);color:#fff;font-weight:600}}
+.filters label{{font-size:.85rem;color:var(--mut);display:flex;align-items:center;gap:6px}}
+.filters select{{font:inherit;font-size:.85rem;padding:6px 10px;border-radius:99px;border:1px solid #ddd;background:#fff}}
 </style>
 </head>
 <body>
@@ -219,12 +238,43 @@ footer{{margin:40px 0 24px;color:var(--mut);font-size:.8rem;text-align:center}}
 </header>
 <main class="wrap">
   <h2>Jeden but – prawy lub lewy</h2>
-  <ul class="grid">
+  <div class="filters" role="search" aria-label="Filtruj oferty">
+    <div class="seg" role="group" aria-label="Który but">
+      <button type="button" data-f="side" data-v="" class="on">Wszystkie</button>
+      <button type="button" data-f="side" data-v="lewy">Lewy but</button>
+      <button type="button" data-f="side" data-v="prawy">Prawy but</button>
+    </div>
+    <label>Rozmiar
+      <select id="fsize"><option value="">wszystkie</option>{size_opts}</select>
+    </label>
+  </div>
+  <ul class="grid" id="grid">
 {cards}
   </ul>
+  <p class="empty" id="none" hidden>Brak butów dla wybranych filtrów – zmień rozmiar lub stronę.</p>
   {profile_link}
 </main>
 <footer class="wrap">© {dt.date.today().year} Jednobut · Oferty prowadzą do ogłoszeń w serwisie OLX.pl</footer>
+<script>
+(function(){{
+  var side="",cards=document.querySelectorAll("#grid .card"),sel=document.getElementById("fsize"),none=document.getElementById("none");
+  function run(){{
+    var sz=sel.value,shown=0;
+    cards.forEach(function(c){{
+      var ok=(!side||c.dataset.side===side)&&(!sz||c.dataset.size===sz);
+      c.hidden=!ok; if(ok)shown++;
+    }});
+    none.hidden=shown>0;
+  }}
+  document.querySelectorAll(".seg button").forEach(function(b){{
+    b.addEventListener("click",function(){{
+      document.querySelectorAll(".seg button").forEach(function(x){{x.classList.remove("on")}});
+      b.classList.add("on"); side=b.dataset.v; run();
+    }});
+  }});
+  sel.addEventListener("change",run);
+}})();
+</script>
 </body>
 </html>
 '''
