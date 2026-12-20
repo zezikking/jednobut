@@ -91,7 +91,9 @@ def load_raw():
     """Czyta olx.json, olx2.json, ... zapisane z przeglądarki (po 50 ofert na plik)."""
     offers, seen = [], set()
     for f in sorted(ROOT.glob("olx*.json")):
-        txt = html.unescape(f.read_text(encoding="utf-8-sig", errors="replace"))
+        txt = f.read_text(encoding="utf-8-sig", errors="replace")
+        if txt.lstrip().startswith("<"):  # strona HTML zapisana z przegladarki
+            txt = html.unescape(txt)
         txt = txt[txt.index("{"):txt.rindex("}") + 1]
         for o in json.loads(txt).get("data", []):
             if o.get("url") not in seen:

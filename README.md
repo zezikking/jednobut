@@ -1,7 +1,7 @@
 # Jednobut
 
 Statyczna strona z Twoimi aktualnymi ogłoszeniami pojedynczych butów z OLX. Każda oferta prowadzi do aukcji na OLX.
-Lista odświeża się automatycznie co 4 godziny (GitHub Actions) i jest publikowana za darmo na GitHub Pages.
+Strona jest publikowana za darmo na GitHub Pages. OLX blokuje programy (błąd 403), więc oferty odświeża skrypt `odswiez_oferty.py` uruchamiany na komputerze z przeglądarką (patrz niżej).
 
 ## Konfiguracja (`config.json`)
 - `olx_user_id` – numeryczne ID Twojego konta OLX (patrz niżej)
@@ -32,3 +32,17 @@ Wynik: folder `public/` – można go wrzucić na dowolny hosting.
 
 Po publikacji: dodaj stronę do **Google Search Console** i zgłoś `sitemap.xml`.
 Pomaga też własna domena ze słowem „jednobut” oraz linki do strony z mediów społecznościowych i forów (OLX nie pozwala na linki w treści ogłoszeń).
+
+## Automatyczne odświeżanie ofert (Windows)
+`odswiez_oferty.py` otwiera w tle prawdziwą przeglądarkę (Chrome / Edge / Brave), zapisuje oferty do `olx.json`, `olx2.json`, ... (usuwa niepotrzebne strony) i wysyła zmianę na GitHuba. Strona przebudowuje się sama. Gdy pobranie się nie uda, istniejące pliki zostają bez zmian.
+
+Jednorazowo: zainstaluj Python i Git for Windows, wykonaj `git clone https://github.com/zezikking/jednobut`, a w folderze `python odswiez_oferty.py` (przy pierwszym wysłaniu Git poprosi o zalogowanie do GitHuba).
+
+Cykliczne uruchamianie (PowerShell, w folderze repozytorium):
+```
+$a = New-ScheduledTaskAction -Execute "$PWD\odswiez.bat"
+$t = New-ScheduledTaskTrigger -Daily -At 9am
+$s = New-ScheduledTaskSettingsSet -StartWhenAvailable
+Register-ScheduledTask -TaskName "Jednobut odswiez" -Action $a -Trigger $t -Settings $s
+```
+Log działania: `odswiez.log`.
